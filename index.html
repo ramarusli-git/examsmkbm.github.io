@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Sistem Ujian SMK Bina Mandiri</title>
+    <title>Secure Exam Browser & QR Scanner</title>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Google Fonts: Inter -->
@@ -643,6 +643,113 @@
             document.getElementById("proctor-view").classList.add("hidden");
         }
 
+        function renderProctorLogs() {
+            const container = document.getElementById("proctor-log-list");
+            if (!container) return;
+
+            if (!violationLogs || violationLogs.length === 0) {
+                container.innerHTML = `<p class="text-slate-500 italic">Belum ada pelanggaran tercatat.</p>`;
+                return;
+            }
+
+            container.innerHTML = violationLogs
+                .slice()
+                .reverse()
+                .map((log) => `
+                    <div class="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 px-3 py-2 rounded-xl">
+                        <span class="text-red-300 font-medium">${log.reason}</span>
+                        <span class="text-slate-500 font-mono shrink-0">${log.time}</span>
+                    </div>
+                `)
+                .join("");
+        }
+
+        function clearViolationLogs() {
+            violationLogs = [];
+            violationCount = 0;
+            localStorage.removeItem("seb_violation_logs");
+            const badge = document.getElementById("violation-count-badge");
+            if (badge) badge.textContent = "0";
+            renderProctorLogs();
+            showToast("Log pelanggaran berhasil dibersihkan.", "success");
+        }
+
+        function copyGeneratedPayload() {
+            if (!currentGeneratedPayload) return;
+            const temp = document.createElement("textarea");
+            temp.value = currentGeneratedPayload;
+            document.body.appendChild(temp);
+            temp.select();
+            try {
+                document.execCommand("copy");
+                showToast("Kode payload berhasil disalin.", "success");
+            } catch (e) {
+                showToast("Gagal menyalin kode payload.", "error");
+            }
+            document.body.removeChild(temp);
+        }
+
+        function downloadGeneratedQR() {
+            const qrContainer = document.getElementById("qrcode");
+            const canvas = qrContainer.querySelector("canvas");
+            const img = qrContainer.querySelector("img");
+            const dataUrl = canvas ? canvas.toDataURL("image/png") : (img ? img.src : null);
+
+            if (!dataUrl) {
+                showToast("QR Code belum tersedia untuk diunduh.", "error");
+                return;
+            }
+
+            const a = document.createElement("a");
+            a.href = dataUrl;
+            a.download = "qr-ujian-terenkripsi.png";
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        }
+
+        function enterFullscreen() {
+            const el = document.documentElement;
+            if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+            else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+        }
+
+        function exitFullscreen() {
+            if (document.fullscreenElement && document.exitFullscreen) {
+                document.exitFullscreen().catch(() => {});
+            } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+                document.webkitExitFullscreen();
+            }
+        }
+
+        function startExamSession(url) {
+            isExamActive = true;
+            examSecondsElapsed = 0;
+            violationCount = 0;
+            document.getElementById("violation-count-badge").textContent = "0";
+            document.getElementById("exam-iframe").src = url;
+            document.getElementById("student-view").classList.add("hidden");
+            document.getElementById("exam-view").classList.remove("hidden");
+
+            initAudio();
+            enterFullscreen();
+
+            if (examTimerInterval) clearInterval(examTimerInterval);
+            examTimerInterval = setInterval(() => {
+                examSecondsElapsed++;
+                const hrs = String(Math.floor(examSecondsElapsed / 3600)).padStart(2, "0");
+                const mins = String(Math.floor((examSecondsElapsed % 3600) / 60)).padStart(2, "0");
+                const secs = String(examSecondsElapsed % 60).padStart(2, "0");
+                document.getElementById("exam-timer").textContent = `${hrs}:${mins}:${secs}`;
+            }, 1000);
+
+            document.addEventListener("visibilitychange", onVisibilityChange);
+            window.addEventListener("blur", onWindowBlur);
+            document.addEventListener("fullscreenchange", onFullscreenChange);
+
+            showToast("Sesi ujian dimulai. Tetap di layar penuh.", "info");
+        }
+
         function generateStrictQR(e) {
             e.preventDefault();
             const url = document.getElementById("gen-form-url").value.trim();
@@ -679,116 +786,30 @@
             metaInfo.textContent = `Berlaku hingga ${expDate.toLocaleTimeString("id-ID")} (${minutes} menit)`;
             document.getElementById("generated-payload-text").textContent = currentGeneratedPayload;
 
-            new QRCode(qrDiv, {
-                text: currentGeneratedPayload,
-                width: 210,
-                height: 210,
-                colorDark: "#020617",
-                colorLight: "#ffffff",
-                correctLevel: QRCode.CorrectLevel.H
-            });
-
-            showToast("QR Code ujian terenkripsi berhasil dibuat!", "success");
-        }
-
-        function copyGeneratedPayload() {
-            if (!currentGeneratedPayload) return;
-            const ta = document.createElement("textarea");
-            ta.value = currentGeneratedPayload;
-            document.body.appendChild(ta);
-            ta.select();
             try {
-                document.execCommand("copy");
-                showToast("Payload berhasil disalin ke clipboard.", "success");
-            } catch (e) {
-                showToast("Gagal menyalin payload.", "error");
-            }
-            document.body.removeChild(ta);
-        }
-
-        function downloadGeneratedQR() {
-            const canvas = document.querySelector("#qrcode canvas");
-            const img = document.querySelector("#qrcode img");
-            const src = canvas ? canvas.toDataURL("image/png") : (img ? img.src : "");
-            if (!src) return;
-            const a = document.createElement("a");
-            a.href = src;
-            a.download = "QR-Ujian-Strict.png";
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-        }
-
-        function renderProctorLogs() {
-            const list = document.getElementById("proctor-log-list");
-            if (!violationLogs.length) {
-                list.innerHTML = `<p class="text-slate-500 italic">Belum ada pelanggaran tercatat.</p>`;
-                return;
-            }
-            list.innerHTML = violationLogs.slice().reverse().map(item => `
-                <div class="bg-slate-950 border border-red-900/40 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
-                    <span class="text-red-300 font-medium">${item.reason}</span>
-                    <span class="text-slate-500 font-mono text-[10px] shrink-0">${item.time}</span>
-                </div>
-            `).join("");
-        }
-
-        function clearViolationLogs() {
-            violationLogs = [];
-            localStorage.removeItem("seb_violation_logs");
-            renderProctorLogs();
-            showToast("Log pelanggaran dibersihkan.", "info");
-        }
-
-        // ==========================================
-        // MODE UJIAN, TIMER & ANTI-CHEAT KETAT
-        // ==========================================
-        function startExamSession(formUrl) {
-            isExamActive = true;
-            isAlarmActive = false;
-            violationCount = 0;
-            examSecondsElapsed = 0;
-
-            initAudio();
-
-            document.getElementById("student-view").classList.add("hidden");
-            document.getElementById("exam-view").classList.remove("hidden");
-            document.getElementById("exam-iframe").src = formUrl;
-            document.getElementById("violation-count-badge").textContent = "0";
-            document.getElementById("exam-timer").textContent = "00:00:00";
-
-            // Mulai Timer
-            if (examTimerInterval) clearInterval(examTimerInterval);
-            examTimerInterval = setInterval(() => {
-                examSecondsElapsed++;
-                const h = String(Math.floor(examSecondsElapsed / 3600)).padStart(2, "0");
-                const m = String(Math.floor((examSecondsElapsed % 3600) / 60)).padStart(2, "0");
-                const s = String(examSecondsElapsed % 60).padStart(2, "0");
-                document.getElementById("exam-timer").textContent = `${h}:${m}:${s}`;
-            }, 1000);
-
-            enterFullscreen();
-
-            // Aktifkan sensor anti-curang setelah jeda singkat transisi fullscreen
-            setTimeout(() => {
-                document.addEventListener("visibilitychange", onVisibilityChange);
-                window.addEventListener("blur", onWindowBlur);
-                document.addEventListener("fullscreenchange", onFullscreenChange);
-            }, 900);
-
-            showToast("Mode Ujian Aktif. Selamat mengerjakan!", "info");
-        }
-
-        function enterFullscreen() {
-            const el = document.documentElement;
-            if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
-            else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
-        }
-
-        function exitFullscreen() {
-            if (document.fullscreenElement || document.webkitFullscreenElement) {
-                if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
-                else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+                new QRCode(qrDiv, {
+                    text: currentGeneratedPayload,
+                    width: 210,
+                    height: 210,
+                    colorDark: "#020617",
+                    colorLight: "#ffffff",
+                    correctLevel: QRCode.CorrectLevel.L
+                });
+                showToast("QR Code ujian terenkripsi berhasil dibuat!", "success");
+            } catch (err) {
+                // Fallback otomatis ke gambar QR jika qrcode.js penuh (overflow)
+                qrDiv.innerHTML = "";
+                const fallbackImg = document.createElement("img");
+                fallbackImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&ecc=L&data=${encodeURIComponent(currentGeneratedPayload)}`;
+                fallbackImg.alt = "QR Code Ujian";
+                fallbackImg.className = "w-full h-full object-contain rounded-lg";
+                fallbackImg.onerror = () => {
+                    qrDiv.classList.add("hidden");
+                    emptyDiv.classList.remove("hidden");
+                    showToast("Link terlalu panjang. Gunakan URL pendek (forms.gle/...) atau salin kode payload.", "error");
+                };
+                qrDiv.appendChild(fallbackImg);
+                showToast("QR dibuat lewat mode kapasitas besar. Disarankan pakai link pendek (forms.gle).", "info");
             }
         }
 
