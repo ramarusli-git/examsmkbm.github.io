@@ -1,111 +1,952 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" class="dark">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Portal Ujian SMK BM</title>
-  <link rel="stylesheet" href="styles.css" />
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sistem Ujian SMK Bina Mandiri</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- html5-qrcode CDN (Scanner) -->
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <!-- qrcode.js CDN (Generator) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Blokir seleksi teks secara global di mode siswa & ujian */
+        body {
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+            user-select: none;
+            background-color: #020617; /* slate-950 */
+        }
+        /* Izinkan input/textarea agar tetap bisa diketik & ditempel */
+        input, textarea {
+            -webkit-user-select: text !important;
+            -moz-user-select: text !important;
+            -ms-user-select: text !important;
+            user-select: text !important;
+        }
+        /* Animasi sirene merah layar penuh */
+        @keyframes siren-flash {
+            0%, 100% { background-color: rgba(153, 27, 27, 0.98); }
+            50% { background-color: rgba(220, 38, 38, 0.98); }
+        }
+        .animate-siren {
+            animation: siren-flash 0.45s infinite;
+        }
+        /* Penyesuaian UI html5-qrcode */
+        #reader {
+            border: none !important;
+            border-radius: 1rem;
+            overflow: hidden;
+            background: #0f172a;
+        }
+        #reader__scan_region video {
+            border-radius: 0.75rem;
+            object-fit: cover;
+        }
+        #qrcode img, #qrcode canvas {
+            margin: 0 auto;
+            border-radius: 0.5rem;
+        }
+    </style>
 </head>
-<body class="exam-body">
-  <header class="topbar">
-    <div class="brand">
-      <div class="brand-logo-wrap" title="Logo Sekolah">
-        <img src="assets/Logo_SMK_Bina_Mandiri.jpg" alt="Logo Sekolah" class="brand-logo-img" />
-      </div>
-      <div>
-        <div class="brand-title">Sistem Ujian SMK Bina Mandiri</div>
-        <div class="brand-sub">Portal Ujian Terkunci (Mode Siswa)</div>
-      </div>
-    </div>
-    <div class="topbar-actions">
-      <span id="statusBadge" class="badge badge-idle">Siap Scan</span>
-      <button id="lockBtn" type="button" class="btn btn-ghost" title="Keluar / Kunci Pengawas">Keluar (PIN)</button>
-    </div>
-  </header>
+<body class="bg-slate-950 text-slate-100 font-sans min-h-screen flex flex-col overflow-x-hidden">
 
-  <main class="container">
-    <section id="scannerPanel" class="card">
-      <h1>Scan QR Ujian Terenkripsi</h1>
-      <p class="muted">
-        Arahkan kamera ke QR Code resmi dari pengawas atau tempel payload terenkripsi (format <code>EXM1:</code>).
-        Tautan Google Form biasa akan otomatis ditolak.
-      </p>
+    <!-- Toast Notification Container (Pengganti alert) -->
+    <div id="toast-container" class="fixed top-5 right-5 z-[120] flex flex-col gap-2 max-w-sm w-full px-4 pointer-events-none"></div>
 
-      <div class="video-box">
-        <video id="videoPreview" playsinline muted></video>
-        <div id="cameraPlaceholder" class="camera-placeholder">
-          Kamera belum aktif. Klik <strong>Aktifkan Kamera</strong> atau gunakan input payload manual di bawah.
+    <!-- ========================================== -->
+    <!-- 1. TAMPILAN UTAMA: MODE SISWA (SCANNER)    -->
+    <!-- ========================================== -->
+    <div id="student-view" class="flex-1 flex flex-col justify-between min-h-screen relative">
+        <!-- Header Ringkas & Tegas -->
+        <header class="border-b border-slate-800/80 bg-slate-900/70 backdrop-blur-md sticky top-0 z-20">
+            <div class="max-w-3xl mx-auto px-4 h-16 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-900/40 border border-blue-500/40">
+                        <i class="ph-bold ph-shield-check text-2xl text-white"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-bold text-white text-sm sm:text-base tracking-tight leading-tight">Secure Exam Browser</h1>
+                        <p class="text-[11px] text-slate-400">Sistem Ujian Terkunci &bull; Anti-Kecurangan</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5 text-[11px] font-semibold bg-emerald-500/10 text-emerald-400 px-3 py-1 rounded-full border border-emerald-500/20">
+                    <span class="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-pulse"></span>
+                    Siap Pindai
+                </div>
+            </div>
+        </header>
+
+        <!-- Konten Utama: Hanya Scanner & Input Payload -->
+        <main class="flex-1 flex items-center justify-center p-4 sm:p-6">
+            <div class="w-full max-w-md space-y-5">
+                <!-- Card Scanner Kamera -->
+                <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-2xl">
+                    <div class="flex items-center justify-between mb-4">
+                        <div>
+                            <h2 class="font-bold text-white text-base">Pindai QR Ujian</h2>
+                            <p class="text-xs text-slate-400">Gunakan kamera untuk memindai barcode resmi.</p>
+                        </div>
+                        <button id="btn-toggle-camera" onclick="toggleCamera()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 active:scale-95 text-white text-xs font-semibold rounded-xl transition flex items-center gap-1.5 shadow-lg shadow-blue-900/30">
+                            <i class="ph-bold ph-camera text-base"></i>
+                            <span id="camera-btn-text">Buka Kamera</span>
+                        </button>
+                    </div>
+
+                    <!-- Area Kamera -->
+                    <div class="relative bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden min-h-[260px] flex items-center justify-center">
+                        <div id="reader" class="w-full"></div>
+                        <div id="camera-placeholder" class="text-center p-6">
+                            <div class="w-16 h-16 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center mx-auto mb-3 text-slate-500">
+                                <i class="ph ph-qr-code text-4xl"></i>
+                            </div>
+                            <p class="text-sm font-semibold text-slate-300">Kamera Belum Aktif</p>
+                            <p class="text-xs text-slate-500 mt-1">Tekan tombol <strong>Buka Kamera</strong> di atas atau tempel kode terenkripsi di bawah.</p>
+                        </div>
+                    </div>
+
+                    <!-- Pesan Error Validasi -->
+                    <div id="scan-error-box" class="hidden mt-4 p-3.5 bg-red-950/60 border border-red-500/40 rounded-2xl flex items-start gap-2.5">
+                        <i class="ph-fill ph-warning-circle text-red-400 text-lg shrink-0 mt-0.5"></i>
+                        <div>
+                            <h4 class="text-xs font-bold text-red-300">Barcode Ditolak</h4>
+                            <p id="scan-error-text" class="text-[11px] text-red-200/80 mt-0.5 leading-relaxed"></p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Card Input Kode Payload Terenkripsi -->
+                <div class="bg-slate-900/80 border border-slate-800/80 rounded-3xl p-5 shadow-xl">
+                    <div class="flex items-center gap-2 mb-2.5">
+                        <i class="ph-bold ph-key text-blue-400 text-base"></i>
+                        <h3 class="text-sm font-bold text-slate-200">Tempel Kode Payload Terenkripsi</h3>
+                    </div>
+                    <form onsubmit="handleManualPayload(event)" class="space-y-3">
+                        <textarea id="manual-payload-input" rows="2" placeholder="EXAMLOCK::..." class="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 rounded-xl text-xs font-mono text-slate-200 placeholder-slate-600 outline-none resize-none transition"></textarea>
+                        <button type="submit" class="w-full py-3 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-semibold text-xs rounded-xl transition flex items-center justify-center gap-2">
+                            <i class="ph-bold ph-lock-key-open text-base text-blue-400"></i>
+                            Validasi &amp; Mulai Ujian
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Peringatan Ringkas -->
+                <div class="flex items-center justify-center gap-2 text-[11px] text-slate-500 px-2 text-center">
+                    <i class="ph-fill ph-info text-slate-400 shrink-0"></i>
+                    <span>Link Google Form biasa akan ditolak. Keluar tab/layar penuh memicu alarm keras.</span>
+                </div>
+            </div>
+        </main>
+
+        <!-- Footer Minimalis dengan Tombol Gembok Tersembunyi -->
+        <footer class="h-12 px-4 flex items-center justify-between border-t border-slate-900 bg-slate-950/90">
+            <span class="text-[11px] text-slate-600">&copy; 2026 Secure Exam Browser</span>
+            <!-- Ikon gembok kecil tersembunyi untuk akses pengawas -->
+            <button onclick="openProctorLoginModal()" aria-label="Akses Terbatas" class="p-2 text-slate-700 hover:text-slate-400 transition rounded-lg focus:outline-none">
+                <i class="ph-bold ph-lock-simple text-sm"></i>
+            </button>
+        </footer>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 2. MODAL LOGIN PENGAWAS                    -->
+    <!-- ========================================== -->
+    <div id="proctor-login-modal" class="hidden fixed inset-0 z-[90] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-xs w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="font-bold text-white text-sm flex items-center gap-2">
+                    <i class="ph-fill ph-lock-key text-blue-500 text-lg"></i>
+                    Otorisasi Pengawas
+                </h3>
+                <button onclick="closeProctorLoginModal()" class="text-slate-500 hover:text-white p-1">
+                    <i class="ph-bold ph-x"></i>
+                </button>
+            </div>
+            <form onsubmit="verifyProctorLogin(event)" class="space-y-4">
+                <div>
+                    <input type="password" id="proctor-login-pin" placeholder="Masukkan PIN Pengawas" class="w-full px-4 py-3 bg-slate-950 border border-slate-700 rounded-xl text-center text-sm font-mono tracking-widest text-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 outline-none">
+                    <p id="proctor-login-error" class="hidden text-[11px] text-red-400 font-semibold mt-1.5 text-center">PIN tidak valid.</p>
+                </div>
+                <button type="submit" class="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs rounded-xl transition">
+                    Masuk Panel Pengawas
+                </button>
+            </form>
         </div>
-      </div>
+    </div>
 
-      <div class="row">
-        <button id="startCamBtn" type="button" class="btn btn-primary">Aktifkan Kamera</button>
-        <button id="stopCamBtn" type="button" class="btn btn-secondary" disabled>Matikan Kamera</button>
-      </div>
+    <!-- ========================================== -->
+    <!-- 3. PANEL PENGAWAS (GENERATOR QR & LOG)     -->
+    <!-- ========================================== -->
+    <div id="proctor-view" class="hidden fixed inset-0 z-[60] bg-slate-950 overflow-y-auto">
+        <header class="border-b border-slate-800 bg-slate-900 sticky top-0 z-10">
+            <div class="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center">
+                        <i class="ph-bold ph-shield-star text-xl text-white"></i>
+                    </div>
+                    <div>
+                        <h2 class="font-bold text-white text-sm sm:text-base">Panel Pengawas Ujian</h2>
+                        <p class="text-[11px] text-slate-400">Generator QR Terenkripsi &amp; Pengaturan Keamanan</p>
+                    </div>
+                </div>
+                <button onclick="closeProctorPanel()" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl border border-slate-700 transition flex items-center gap-1.5">
+                    <i class="ph-bold ph-arrow-left"></i>
+                    Kembali ke Scanner
+                </button>
+            </div>
+        </header>
 
-      <div class="field">
-        <label for="payloadInput">Payload QR / Kode Sesi</label>
-        <textarea id="payloadInput" rows="3" placeholder="EXM1:{...}"></textarea>
-      </div>
-      <div class="row">
-        <button id="verifyBtn" type="button" class="btn btn-primary">Verifikasi &amp; Mulai Ujian</button>
-        <button id="clearPayloadBtn" type="button" class="btn btn-ghost">Bersihkan</button>
-      </div>
-      <div id="feedbackMsg" class="feedback" role="status" aria-live="polite"></div>
-    </section>
+        <main class="max-w-5xl mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Form Generator QR -->
+            <div class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-5">
+                <div>
+                    <h3 class="font-bold text-white text-base">Buat QR Code Ujian Terkunci</h3>
+                    <p class="text-xs text-slate-400 mt-0.5">Payload dienkripsi dengan Base64, signature/salt, dan batas waktu kedaluwarsa.</p>
+                </div>
 
-    <section id="examPanel" class="card hidden">
-      <div class="exam-meta">
-        <div>
-          <strong id="examTitle">Sesi Ujian</strong>
-          <div id="examMetaSub" class="muted small"></div>
+                <form onsubmit="generateStrictQR(event)" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1.5">URL Google Form <span class="text-red-400">*</span></label>
+                        <input type="url" id="gen-form-url" required placeholder="https://docs.google.com/forms/d/e/..." class="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 focus:border-indigo-500 rounded-xl text-sm text-white outline-none">
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-300 mb-1.5">Batas Waktu QR (Menit)</label>
+                            <input type="number" id="gen-expire-minutes" min="1" max="1440" value="60" required class="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 focus:border-indigo-500 rounded-xl text-sm text-white outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-300 mb-1.5">PIN Keluar &amp; Reset Alarm</label>
+                            <input type="text" id="gen-exit-pin" placeholder="Ubah PIN (opsional)" class="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 focus:border-indigo-500 rounded-xl text-sm font-mono text-white outline-none">
+                        </div>
+                    </div>
+
+                    <button type="submit" class="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm rounded-xl shadow-lg shadow-indigo-900/30 transition flex items-center justify-center gap-2">
+                        <i class="ph-bold ph-qr-code text-lg"></i>
+                        Generate QR Code Terenkripsi
+                    </button>
+                </form>
+
+                <!-- Log Pelanggaran Terbaru -->
+                <div class="pt-4 border-t border-slate-800">
+                    <div class="flex items-center justify-between mb-3">
+                        <h4 class="text-xs font-bold text-slate-300 uppercase tracking-wider">Log Pelanggaran Sesi</h4>
+                        <button onclick="clearViolationLogs()" class="text-[11px] text-red-400 hover:text-red-300 font-medium">Bersihkan Log</button>
+                    </div>
+                    <div id="proctor-log-list" class="max-h-40 overflow-y-auto space-y-2 text-xs">
+                        <p class="text-slate-500 italic">Belum ada pelanggaran tercatat.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Output QR -->
+            <div class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-3xl p-6 flex flex-col items-center text-center">
+                <h3 class="font-bold text-white text-sm mb-1">Hasil QR Code</h3>
+                <p id="qr-meta-info" class="text-[11px] text-slate-400 mb-4">Belum ada QR yang dibuat.</p>
+
+                <div class="w-full max-w-[240px] aspect-square bg-white rounded-2xl p-3 flex items-center justify-center mb-4">
+                    <div id="qrcode" class="hidden"></div>
+                    <div id="qr-empty" class="text-slate-400 text-center">
+                        <i class="ph ph-qr-code text-5xl opacity-40"></i>
+                        <p class="text-[11px] mt-1">QR akan tampil di sini</p>
+                    </div>
+                </div>
+
+                <div id="qr-actions" class="hidden w-full space-y-3">
+                    <div class="bg-slate-950 border border-slate-800 p-3 rounded-xl text-left">
+                        <span class="text-[10px] font-bold text-slate-500 uppercase block mb-1">Payload Terenkripsi</span>
+                        <p id="generated-payload-text" class="text-[11px] font-mono text-indigo-300 break-all line-clamp-2"></p>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="copyGeneratedPayload()" class="py-2.5 bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1.5">
+                            <i class="ph-bold ph-copy"></i> Salin Kode
+                        </button>
+                        <button onclick="downloadGeneratedQR()" class="py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1.5">
+                            <i class="ph-bold ph-download-simple"></i> Unduh QR
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 4. MODE UJIAN (FULLSCREEN LOCKED VIEW)     -->
+    <!-- ========================================== -->
+    <div id="exam-view" class="hidden fixed inset-0 z-[50] bg-slate-950 flex flex-col">
+        <!-- Header Status Bar -->
+        <header class="h-14 bg-slate-900 border-b border-slate-800 px-3 sm:px-5 flex items-center justify-between shrink-0">
+            <div class="flex items-center gap-2 sm:gap-4">
+                <div class="flex items-center gap-1.5 bg-red-500/15 text-red-400 border border-red-500/30 px-2.5 py-1 rounded-full text-[11px] font-bold">
+                    <span class="w-2 h-2 bg-red-500 rounded-full animate-pulse"></span>
+                    <span class="hidden sm:inline">MODE UJIAN</span> AKTIF
+                </div>
+                <!-- Timer Ujian -->
+                <div class="flex items-center gap-1.5 text-xs font-mono font-semibold text-blue-300 bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-800">
+                    <i class="ph-bold ph-timer"></i>
+                    <span id="exam-timer">00:00:00</span>
+                </div>
+                <!-- Counter Pelanggaran -->
+                <div class="flex items-center gap-1.5 text-xs font-semibold text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded-lg border border-amber-500/20">
+                    <i class="ph-fill ph-warning"></i>
+                    <span id="violation-count-badge">0</span> <span class="hidden sm:inline">Pelanggaran</span>
+                </div>
+            </div>
+
+            <button onclick="openExitModal()" class="px-3 py-1.5 bg-red-600 hover:bg-red-500 text-white text-xs font-bold rounded-lg transition flex items-center gap-1.5 shadow">
+                <i class="ph-bold ph-sign-out"></i>
+                Minta Izin Keluar
+            </button>
+        </header>
+
+        <!-- Container Aman Google Form -->
+        <div class="flex-1 relative w-full h-full bg-slate-100">
+            <iframe id="exam-iframe" src="" class="w-full h-full border-0" allow="camera; microphone; fullscreen"></iframe>
         </div>
-        <div class="violations-pill">Pelanggaran: <span id="violationCount">0</span></div>
-      </div>
-
-      <div class="frame-wrap">
-        <iframe id="formFrame" title="Soal Ujian Google Form" sandbox="allow-scripts allow-forms allow-same-origin"></iframe>
-      </div>
-
-      <div class="row">
-        <button id="fullscreenBtn" type="button" class="btn btn-secondary">Masuk Layar Penuh</button>
-        <button id="requestExitBtn" type="button" class="btn btn-danger">Minta Izin Keluar (PIN Pengawas)</button>
-      </div>
-    </section>
-  </main>
-
-  <!-- Alarm Overlay -->
-  <div id="alarmOverlay" class="alarm-overlay hidden" role="alertdialog" aria-modal="true">
-    <div class="alarm-card">
-      <h2>PERINGATAN KECURANGAN</h2>
-      <p id="alarmReason">Terdeteksi perpindahan tab atau keluar dari layar penuh.</p>
-      <p class="muted small">Alarm aktif. Hubungi pengawas untuk memasukkan PIN pembuka kunci.</p>
-      <div class="field">
-        <label for="alarmPinInput">PIN Pengawas</label>
-        <input id="alarmPinInput" type="password" inputmode="numeric" placeholder="Masukkan PIN" />
-      </div>
-      <button id="unlockAlarmBtn" type="button" class="btn btn-primary">Buka Kunci &amp; Lanjutkan</button>
-      <div id="alarmMsg" class="feedback"></div>
     </div>
-  </div>
 
-  <!-- Exit PIN Modal -->
-  <div id="exitModal" class="alarm-overlay hidden" role="dialog" aria-modal="true">
-    <div class="alarm-card">
-      <h2>Izin Keluar Ujian</h2>
-      <p class="muted small">Masukkan PIN pengawas untuk mengakhiri sesi ujian.</p>
-      <div class="field">
-        <label for="exitPinInput">PIN Pengawas</label>
-        <input id="exitPinInput" type="password" inputmode="numeric" placeholder="Masukkan PIN" />
-      </div>
-      <div class="row">
-        <button id="confirmExitBtn" type="button" class="btn btn-danger">Akhiri Sesi</button>
-        <button id="cancelExitBtn" type="button" class="btn btn-ghost">Batal</button>
-      </div>
-      <div id="exitMsg" class="feedback"></div>
+    <!-- ========================================== -->
+    <!-- 5. OVERLAY MERAH PERINGATAN KECURANGAN     -->
+    <!-- ========================================== -->
+    <div id="cheat-overlay" class="hidden fixed inset-0 z-[100] animate-siren flex flex-col items-center justify-center p-5 text-white text-center">
+        <div class="bg-slate-950/70 backdrop-blur-md border border-red-400/50 rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl space-y-5">
+            <div class="w-20 h-20 bg-white text-red-700 rounded-full flex items-center justify-center mx-auto animate-bounce shadow-xl">
+                <i class="ph-fill ph-siren text-5xl"></i>
+            </div>
+
+            <div>
+                <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight uppercase">PERINGATAN KECURANGAN!</h1>
+                <p id="cheat-reason-text" class="text-sm text-red-200 font-medium mt-2">
+                    Sistem mendeteksi aktivitas terlarang selama ujian berlangsung.
+                </p>
+            </div>
+
+            <div class="bg-black/40 border border-white/10 rounded-2xl p-3.5 text-left text-xs space-y-1">
+                <div class="flex justify-between text-red-200">
+                    <span>Total Pelanggaran:</span>
+                    <strong id="overlay-violation-count" class="text-white">0</strong>
+                </div>
+                <div class="flex justify-between text-red-200">
+                    <span>Waktu Kejadian:</span>
+                    <strong id="overlay-violation-time" class="text-white font-mono">--:--:--</strong>
+                </div>
+            </div>
+
+            <p class="text-[11px] text-red-100/90">
+                Alarm sirene tidak dapat ditutup oleh siswa. Minta <strong>Pengawas Ujian</strong> memasukkan PIN untuk menghentikan alarm.
+            </p>
+
+            <form onsubmit="verifyPinStopAlarm(event)" class="space-y-3">
+                <input type="password" id="alarm-pin-input" placeholder="PIN Pengawas" class="w-full px-4 py-3.5 bg-white text-slate-950 rounded-xl text-center text-base font-mono font-bold tracking-widest outline-none focus:ring-4 focus:ring-yellow-400">
+                <p id="alarm-pin-error" class="hidden text-xs font-bold text-yellow-300">PIN Salah! Akses ditolak.</p>
+                <button type="submit" class="w-full py-3.5 bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-extrabold text-sm rounded-xl transition uppercase tracking-wide shadow-lg">
+                    Hentikan Alarm &amp; Lanjutkan
+                </button>
+            </form>
+        </div>
     </div>
-  </div>
 
-  <script src="app.js" defer></script>
+    <!-- ========================================== -->
+    <!-- 6. MODAL PIN IZIN KELUAR UJIAN             -->
+    <!-- ========================================== -->
+    <div id="exit-modal" class="hidden fixed inset-0 z-[95] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-xs w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="font-bold text-white text-sm flex items-center gap-2">
+                    <i class="ph-fill ph-lock-key text-red-500 text-lg"></i>
+                    Izin Pengawas Keluar
+                </h3>
+                <button onclick="closeExitModal()" class="text-slate-500 hover:text-white p-1">
+                    <i class="ph-bold ph-x"></i>
+                </button>
+            </div>
+            <p class="text-xs text-slate-400 mb-4">Masukkan PIN Pengawas untuk mengakhiri sesi ujian secara sah.</p>
+            <form onsubmit="verifyPinExitExam(event)" class="space-y-3">
+                <input type="password" id="exit-pin-input" placeholder="PIN Pengawas" class="w-full px-4 py-3 bg-slate-950 border border-slate-700 rounded-xl text-center text-sm font-mono tracking-widest text-white focus:border-red-500 outline-none">
+                <p id="exit-pin-error" class="hidden text-[11px] text-red-400 font-semibold text-center">PIN tidak sesuai!</p>
+                <div class="flex gap-2">
+                    <button type="button" onclick="closeExitModal()" class="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-xl transition">Batal</button>
+                    <button type="submit" class="flex-1 py-2.5 bg-red-600 hover:bg-red-500 text-white text-xs font-semibold rounded-xl transition">Keluar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- JAVASCRIPT LOGIC                           -->
+    <!-- ========================================== -->
+    <script>
+        // Konfigurasi Keamanan
+        const PAYLOAD_PREFIX = "EXAMLOCK::";
+        const APP_SALT = "SEB-ID-2026-SECURE-SALT";
+        const DEFAULT_PROCTOR_PIN = "ADMIN2026";
+
+        // State Aplikasi
+        let html5QrCode = null;
+        let isCameraRunning = false;
+        let isExamActive = false;
+        let isAlarmActive = false;
+        let currentGeneratedPayload = "";
+        let examTimerInterval = null;
+        let examSecondsElapsed = 0;
+        let violationCount = 0;
+        let violationLogs = [];
+
+        // Web Audio API (Sirene)
+        let audioCtx = null;
+        let sirenInterval = null;
+
+        // Inisialisasi
+        document.addEventListener("DOMContentLoaded", () => {
+            if (!localStorage.getItem("seb_proctor_pin")) {
+                localStorage.setItem("seb_proctor_pin", DEFAULT_PROCTOR_PIN);
+            }
+            const savedLogs = localStorage.getItem("seb_violation_logs");
+            if (savedLogs) {
+                try { violationLogs = JSON.parse(savedLogs); } catch (e) {}
+            }
+            setupGlobalProtections();
+        });
+
+        function getProctorPin() {
+            return localStorage.getItem("seb_proctor_pin") || DEFAULT_PROCTOR_PIN;
+        }
+
+        // Signature sederhana berbasis salt untuk memverifikasi integritas payload
+        function computeSignature(url, exp) {
+            const raw = `${url}|${exp}|${APP_SALT}`;
+            let hash = 0;
+            for (let i = 0; i < raw.length; i++) {
+                hash = ((hash << 5) - hash) + raw.charCodeAt(i);
+                hash |= 0; // Convert to 32bit integer
+            }
+            return Math.abs(hash).toString(36).toUpperCase();
+        }
+
+        // Toast Notification
+        function showToast(message, type = "info") {
+            const container = document.getElementById("toast-container");
+            const el = document.createElement("div");
+            const styles = {
+                success: "bg-emerald-600 text-white border-emerald-400/40",
+                error: "bg-red-600 text-white border-red-400/40",
+                info: "bg-slate-800 text-slate-100 border-slate-600"
+            };
+            const icons = {
+                success: "ph-check-circle",
+                error: "ph-warning-circle",
+                info: "ph-info"
+            };
+            el.className = `${styles[type]} border px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-2.5 text-xs font-semibold pointer-events-auto transition-all duration-300 opacity-0 -translate-y-2`;
+            el.innerHTML = `<i class="ph-fill ${icons[type]} text-base shrink-0"></i><span>${message}</span>`;
+            container.appendChild(el);
+            requestAnimationFrame(() => el.classList.remove("opacity-0", "-translate-y-2"));
+            setTimeout(() => {
+                el.classList.add("opacity-0", "-translate-y-2");
+                setTimeout(() => el.remove(), 300);
+            }, 3200);
+        }
+
+        // ==========================================
+        // PROTEKSI GLOBAL (KLIK KANAN & SHORTCUT)
+        // ==========================================
+        function setupGlobalProtections() {
+            // Blokir klik kanan
+            document.addEventListener("contextmenu", (e) => {
+                e.preventDefault();
+                if (isExamActive) showToast("Klik kanan dinonaktifkan selama ujian.", "error");
+            });
+
+            // Blokir shortcut DevTools, Copy, Paste, Print, View Source
+            document.addEventListener("keydown", (e) => {
+                const key = e.key.toLowerCase();
+                const ctrlOrMeta = e.ctrlKey || e.metaKey;
+
+                const isDevTools =
+                    e.key === "F12" ||
+                    (ctrlOrMeta && e.shiftKey && (key === "i" || key === "j" || key === "c"));
+                const isForbiddenCtrl =
+                    ctrlOrMeta && (key === "u" || key === "p");
+                const isCopyPaste =
+                    isExamActive && ctrlOrMeta && (key === "c" || key === "v" || key === "x" || key === "a");
+
+                if (isDevTools || isForbiddenCtrl || isCopyPaste) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (isExamActive) {
+                        recordAndTriggerCheat("Shortcut terlarang terdeteksi (" + e.key.toUpperCase() + ")");
+                    } else {
+                        showToast("Shortcut ini dinonaktifkan demi keamanan.", "error");
+                    }
+                }
+            }, true);
+        }
+
+        // ==========================================
+        // SCANNER & VALIDASI QR SISWA
+        // ==========================================
+        function toggleCamera() {
+            if (isCameraRunning) stopCamera();
+            else startCamera();
+        }
+
+        function startCamera() {
+            const placeholder = document.getElementById("camera-placeholder");
+            const btnText = document.getElementById("camera-btn-text");
+            document.getElementById("scan-error-box").classList.add("hidden");
+
+            if (!html5QrCode) {
+                html5QrCode = new Html5Qrcode("reader");
+            }
+
+            placeholder.classList.add("hidden");
+            btnText.textContent = "Memulai...";
+
+            html5QrCode.start(
+                { facingMode: "environment" },
+                { fps: 10, qrbox: { width: 220, height: 220 } },
+                (decodedText) => {
+                    stopCamera();
+                    validateExamPayload(decodedText);
+                },
+                () => {}
+            ).then(() => {
+                isCameraRunning = true;
+                btnText.textContent = "Tutup Kamera";
+            }).catch(() => {
+                placeholder.classList.remove("hidden");
+                btnText.textContent = "Buka Kamera";
+                showToast("Izin kamera ditolak/tidak tersedia. Gunakan input payload manual.", "error");
+            });
+        }
+
+        function stopCamera() {
+            if (html5QrCode && isCameraRunning) {
+                html5QrCode.stop().then(() => {
+                    isCameraRunning = false;
+                    document.getElementById("camera-placeholder").classList.remove("hidden");
+                    document.getElementById("camera-btn-text").textContent = "Buka Kamera";
+                }).catch(() => {});
+            }
+        }
+
+        function handleManualPayload(e) {
+            e.preventDefault();
+            const val = document.getElementById("manual-payload-input").value.trim();
+            if (!val) {
+                showToast("Tempel kode payload terlebih dahulu.", "error");
+                return;
+            }
+            validateExamPayload(val);
+        }
+
+        function validateExamPayload(rawText) {
+            const errBox = document.getElementById("scan-error-box");
+            const errText = document.getElementById("scan-error-text");
+
+            // 1. Tolak link Google Form biasa atau format tanpa prefix
+            if (!rawText.startsWith(PAYLOAD_PREFIX)) {
+                errBox.classList.remove("hidden");
+                errText.textContent = "Format tidak dikenali! Link Google Form biasa ditolak. Gunakan QR resmi dari Pengawas.";
+                showToast("QR ditolak: bukan barcode ujian terenkripsi.", "error");
+                return;
+            }
+
+            try {
+                const encoded = rawText.substring(PAYLOAD_PREFIX.length);
+                const jsonStr = decodeURIComponent(escape(atob(encoded)));
+                const data = JSON.parse(jsonStr);
+
+                if (!data.u || !data.e || !data.s) {
+                    throw new Error("Payload tidak lengkap.");
+                }
+
+                // 2. Verifikasi Signature / Salt
+                const expectedSig = computeSignature(data.u, data.e);
+                if (data.s !== expectedSig) {
+                    errBox.classList.remove("hidden");
+                    errText.textContent = "Tanda tangan keamanan (signature) tidak valid atau kode telah dimodifikasi.";
+                    showToast("Validasi gagal: signature tidak cocok.", "error");
+                    return;
+                }
+
+                // 3. Cek Masa Berlaku (Kedaluwarsa)
+                if (Date.now() > Number(data.e)) {
+                    errBox.classList.remove("hidden");
+                    errText.textContent = "QR Code sudah kedaluwarsa! Minta Pengawas membuat QR baru.";
+                    showToast("QR Code telah kedaluwarsa.", "error");
+                    return;
+                }
+
+                // 4. Cek Protokol URL
+                if (!data.u.startsWith("http://") && !data.u.startsWith("https://")) {
+                    throw new Error("URL tidak valid.");
+                }
+
+                errBox.classList.add("hidden");
+                startExamSession(data.u);
+            } catch (err) {
+                errBox.classList.remove("hidden");
+                errText.textContent = "Kode payload rusak atau tidak dapat didekripsi.";
+                showToast("Gagal membaca payload QR.", "error");
+            }
+        }
+
+        // ==========================================
+        // AKSES & PANEL PENGAWAS
+        // ==========================================
+        function openProctorLoginModal() {
+            document.getElementById("proctor-login-pin").value = "";
+            document.getElementById("proctor-login-error").classList.add("hidden");
+            document.getElementById("proctor-login-modal").classList.remove("hidden");
+            document.getElementById("proctor-login-pin").focus();
+        }
+
+        function closeProctorLoginModal() {
+            document.getElementById("proctor-login-modal").classList.add("hidden");
+        }
+
+        function verifyProctorLogin(e) {
+            e.preventDefault();
+            const pin = document.getElementById("proctor-login-pin").value.trim();
+            if (pin === getProctorPin()) {
+                closeProctorLoginModal();
+                if (isCameraRunning) stopCamera();
+                renderProctorLogs();
+                document.getElementById("proctor-view").classList.remove("hidden");
+            } else {
+                document.getElementById("proctor-login-error").classList.remove("hidden");
+                document.getElementById("proctor-login-pin").value = "";
+            }
+        }
+
+        function closeProctorPanel() {
+            document.getElementById("proctor-view").classList.add("hidden");
+        }
+
+        function generateStrictQR(e) {
+            e.preventDefault();
+            const url = document.getElementById("gen-form-url").value.trim();
+            const minutes = parseInt(document.getElementById("gen-expire-minutes").value, 10) || 60;
+            const newPin = document.getElementById("gen-exit-pin").value.trim();
+
+            if (!url) return;
+
+            if (newPin) {
+                localStorage.setItem("seb_proctor_pin", newPin);
+                document.getElementById("gen-exit-pin").value = "";
+                showToast("PIN Pengawas berhasil diperbarui.", "success");
+            }
+
+            const expTimestamp = Date.now() + (minutes * 60 * 1000);
+            const sig = computeSignature(url, expTimestamp);
+            const payloadObj = { u: url, e: expTimestamp, s: sig };
+
+            const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(payloadObj))));
+            currentGeneratedPayload = PAYLOAD_PREFIX + encoded;
+
+            // Tampilkan QR
+            const qrDiv = document.getElementById("qrcode");
+            const emptyDiv = document.getElementById("qr-empty");
+            const actionsDiv = document.getElementById("qr-actions");
+            const metaInfo = document.getElementById("qr-meta-info");
+
+            qrDiv.innerHTML = "";
+            qrDiv.classList.remove("hidden");
+            emptyDiv.classList.add("hidden");
+            actionsDiv.classList.remove("hidden");
+
+            const expDate = new Date(expTimestamp);
+            metaInfo.textContent = `Berlaku hingga ${expDate.toLocaleTimeString("id-ID")} (${minutes} menit)`;
+            document.getElementById("generated-payload-text").textContent = currentGeneratedPayload;
+
+            new QRCode(qrDiv, {
+                text: currentGeneratedPayload,
+                width: 210,
+                height: 210,
+                colorDark: "#020617",
+                colorLight: "#ffffff",
+                correctLevel: QRCode.CorrectLevel.H
+            });
+
+            showToast("QR Code ujian terenkripsi berhasil dibuat!", "success");
+        }
+
+        function copyGeneratedPayload() {
+            if (!currentGeneratedPayload) return;
+            const ta = document.createElement("textarea");
+            ta.value = currentGeneratedPayload;
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand("copy");
+                showToast("Payload berhasil disalin ke clipboard.", "success");
+            } catch (e) {
+                showToast("Gagal menyalin payload.", "error");
+            }
+            document.body.removeChild(ta);
+        }
+
+        function downloadGeneratedQR() {
+            const canvas = document.querySelector("#qrcode canvas");
+            const img = document.querySelector("#qrcode img");
+            const src = canvas ? canvas.toDataURL("image/png") : (img ? img.src : "");
+            if (!src) return;
+            const a = document.createElement("a");
+            a.href = src;
+            a.download = "QR-Ujian-Strict.png";
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        }
+
+        function renderProctorLogs() {
+            const list = document.getElementById("proctor-log-list");
+            if (!violationLogs.length) {
+                list.innerHTML = `<p class="text-slate-500 italic">Belum ada pelanggaran tercatat.</p>`;
+                return;
+            }
+            list.innerHTML = violationLogs.slice().reverse().map(item => `
+                <div class="bg-slate-950 border border-red-900/40 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+                    <span class="text-red-300 font-medium">${item.reason}</span>
+                    <span class="text-slate-500 font-mono text-[10px] shrink-0">${item.time}</span>
+                </div>
+            `).join("");
+        }
+
+        function clearViolationLogs() {
+            violationLogs = [];
+            localStorage.removeItem("seb_violation_logs");
+            renderProctorLogs();
+            showToast("Log pelanggaran dibersihkan.", "info");
+        }
+
+        // ==========================================
+        // MODE UJIAN, TIMER & ANTI-CHEAT KETAT
+        // ==========================================
+        function startExamSession(formUrl) {
+            isExamActive = true;
+            isAlarmActive = false;
+            violationCount = 0;
+            examSecondsElapsed = 0;
+
+            initAudio();
+
+            document.getElementById("student-view").classList.add("hidden");
+            document.getElementById("exam-view").classList.remove("hidden");
+            document.getElementById("exam-iframe").src = formUrl;
+            document.getElementById("violation-count-badge").textContent = "0";
+            document.getElementById("exam-timer").textContent = "00:00:00";
+
+            // Mulai Timer
+            if (examTimerInterval) clearInterval(examTimerInterval);
+            examTimerInterval = setInterval(() => {
+                examSecondsElapsed++;
+                const h = String(Math.floor(examSecondsElapsed / 3600)).padStart(2, "0");
+                const m = String(Math.floor((examSecondsElapsed % 3600) / 60)).padStart(2, "0");
+                const s = String(examSecondsElapsed % 60).padStart(2, "0");
+                document.getElementById("exam-timer").textContent = `${h}:${m}:${s}`;
+            }, 1000);
+
+            enterFullscreen();
+
+            // Aktifkan sensor anti-curang setelah jeda singkat transisi fullscreen
+            setTimeout(() => {
+                document.addEventListener("visibilitychange", onVisibilityChange);
+                window.addEventListener("blur", onWindowBlur);
+                document.addEventListener("fullscreenchange", onFullscreenChange);
+            }, 900);
+
+            showToast("Mode Ujian Aktif. Selamat mengerjakan!", "info");
+        }
+
+        function enterFullscreen() {
+            const el = document.documentElement;
+            if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+            else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+        }
+
+        function exitFullscreen() {
+            if (document.fullscreenElement || document.webkitFullscreenElement) {
+                if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+                else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+            }
+        }
+
+        function onVisibilityChange() {
+            if (isExamActive && document.hidden) {
+                recordAndTriggerCheat("Berpindah tab atau meminimalkan aplikasi");
+            }
+        }
+
+        function onWindowBlur() {
+            if (!isExamActive) return;
+            const exitOpen = !document.getElementById("exit-modal").classList.contains("hidden");
+            if (exitOpen) return;
+
+            setTimeout(() => {
+                if (document.activeElement && document.activeElement.tagName === "IFRAME") return;
+                if (document.hidden || !document.hasFocus()) {
+                    recordAndTriggerCheat("Berpindah aplikasi atau membuka split-screen");
+                }
+            }, 120);
+        }
+
+        function onFullscreenChange() {
+            if (isExamActive && !document.fullscreenElement && !document.webkitFullscreenElement) {
+                recordAndTriggerCheat("Keluar dari mode Layar Penuh (Fullscreen)");
+            }
+        }
+
+        // ==========================================
+        // ALARM SIRENE WEB AUDIO API (VOL 1.0)
+        // ==========================================
+        function initAudio() {
+            if (!audioCtx) {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AC();
+            }
+            if (audioCtx.state === "suspended") {
+                audioCtx.resume();
+            }
+        }
+
+        function playLoudSiren() {
+            if (!audioCtx) return;
+            if (audioCtx.state === "suspended") audioCtx.resume();
+
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+
+            osc.type = "sawtooth";
+            osc.frequency.setValueAtTime(880, now);
+            osc.frequency.linearRampToValueAtTime(1850, now + 0.25);
+            osc.frequency.linearRampToValueAtTime(880, now + 0.5);
+
+            // Volume maksimal 1.0
+            gain.gain.setValueAtTime(1.0, now);
+
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.52);
+        }
+
+        function recordAndTriggerCheat(reason) {
+            if (!isExamActive) return;
+
+            violationCount++;
+            const nowStr = new Date().toLocaleTimeString("id-ID");
+
+            violationLogs.push({ reason, time: nowStr });
+            localStorage.setItem("seb_violation_logs", JSON.stringify(violationLogs));
+
+            document.getElementById("violation-count-badge").textContent = String(violationCount);
+            document.getElementById("overlay-violation-count").textContent = String(violationCount);
+            document.getElementById("overlay-violation-time").textContent = nowStr;
+            document.getElementById("cheat-reason-text").textContent = reason;
+
+            if (isAlarmActive) return;
+            isAlarmActive = true;
+
+            document.getElementById("cheat-overlay").classList.remove("hidden");
+            document.getElementById("alarm-pin-input").value = "";
+            document.getElementById("alarm-pin-error").classList.add("hidden");
+
+            initAudio();
+            playLoudSiren();
+            sirenInterval = setInterval(playLoudSiren, 500);
+        }
+
+        function stopAlarm() {
+            isAlarmActive = false;
+            if (sirenInterval) {
+                clearInterval(sirenInterval);
+                sirenInterval = null;
+            }
+            document.getElementById("cheat-overlay").classList.add("hidden");
+        }
+
+        function verifyPinStopAlarm(e) {
+            e.preventDefault();
+            const pin = document.getElementById("alarm-pin-input").value.trim();
+            if (pin === getProctorPin()) {
+                stopAlarm();
+                enterFullscreen();
+                showToast("Alarm dihentikan oleh Pengawas.", "success");
+            } else {
+                document.getElementById("alarm-pin-error").classList.remove("hidden");
+                document.getElementById("alarm-pin-input").value = "";
+            }
+        }
+
+        // ==========================================
+        // IZIN KELUAR UJIAN
+        // ==========================================
+        function openExitModal() {
+            document.getElementById("exit-pin-input").value = "";
+            document.getElementById("exit-pin-error").classList.add("hidden");
+            document.getElementById("exit-modal").classList.remove("hidden");
+            document.getElementById("exit-pin-input").focus();
+        }
+
+        function closeExitModal() {
+            document.getElementById("exit-modal").classList.add("hidden");
+        }
+
+        function verifyPinExitExam(e) {
+            e.preventDefault();
+            const pin = document.getElementById("exit-pin-input").value.trim();
+            if (pin === getProctorPin()) {
+                closeExitModal();
+                endExamSession();
+            } else {
+                document.getElementById("exit-pin-error").classList.remove("hidden");
+                document.getElementById("exit-pin-input").value = "";
+            }
+        }
+
+        function endExamSession() {
+            isExamActive = false;
+            stopAlarm();
+            if (examTimerInterval) {
+                clearInterval(examTimerInterval);
+                examTimerInterval = null;
+            }
+
+            document.removeEventListener("visibilitychange", onVisibilityChange);
+            window.removeEventListener("blur", onWindowBlur);
+            document.removeEventListener("fullscreenchange", onFullscreenChange);
+
+            exitFullscreen();
+            document.getElementById("exam-iframe").src = "";
+            document.getElementById("exam-view").classList.add("hidden");
+            document.getElementById("student-view").classList.remove("hidden");
+            document.getElementById("manual-payload-input").value = "";
+
+            showToast("Sesi ujian selesai dengan izin Pengawas.", "info");
+        }
+    </script>
 </body>
 </html>
+
