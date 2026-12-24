@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Portal Ujian SMK BM</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="exam-body">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo-wrap" title="Logo Sekolah">
+        <img src="assets/Logo_SMK_Bina_Mandiri.jpg" alt="Logo Sekolah" class="brand-logo-img" />
+      </div>
+      <div>
+        <div class="brand-title">Sistem Ujian SMK Bina Mandiri</div>
+        <div class="brand-sub">Portal Ujian Terkunci (Mode Siswa)</div>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="statusBadge" class="badge badge-idle">Siap Scan</span>
+      <button id="lockBtn" type="button" class="btn btn-ghost" title="Keluar / Kunci Pengawas">Keluar (PIN)</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="scannerPanel" class="card">
+      <h1>Scan QR Ujian Terenkripsi</h1>
+      <p class="muted">
+        Arahkan kamera ke QR Code resmi dari pengawas atau tempel payload terenkripsi (format <code>EXM1:</code>).
+        Tautan Google Form biasa akan otomatis ditolak.
+      </p>
+
+      <div class="video-box">
+        <video id="videoPreview" playsinline muted></video>
+        <div id="cameraPlaceholder" class="camera-placeholder">
+          Kamera belum aktif. Klik <strong>Aktifkan Kamera</strong> atau gunakan input payload manual di bawah.
+        </div>
+      </div>
+
+      <div class="row">
+        <button id="startCamBtn" type="button" class="btn btn-primary">Aktifkan Kamera</button>
+        <button id="stopCamBtn" type="button" class="btn btn-secondary" disabled>Matikan Kamera</button>
+      </div>
+
+      <div class="field">
+        <label for="payloadInput">Payload QR / Kode Sesi</label>
+        <textarea id="payloadInput" rows="3" placeholder="EXM1:{...}"></textarea>
+      </div>
+      <div class="row">
+        <button id="verifyBtn" type="button" class="btn btn-primary">Verifikasi &amp; Mulai Ujian</button>
+        <button id="clearPayloadBtn" type="button" class="btn btn-ghost">Bersihkan</button>
+      </div>
+      <div id="feedbackMsg" class="feedback" role="status" aria-live="polite"></div>
+    </section>
+
+    <section id="examPanel" class="card hidden">
+      <div class="exam-meta">
+        <div>
+          <strong id="examTitle">Sesi Ujian</strong>
+          <div id="examMetaSub" class="muted small"></div>
+        </div>
+        <div class="violations-pill">Pelanggaran: <span id="violationCount">0</span></div>
+      </div>
+
+      <div class="frame-wrap">
+        <iframe id="formFrame" title="Soal Ujian Google Form" sandbox="allow-scripts allow-forms allow-same-origin"></iframe>
+      </div>
+
+      <div class="row">
+        <button id="fullscreenBtn" type="button" class="btn btn-secondary">Masuk Layar Penuh</button>
+        <button id="requestExitBtn" type="button" class="btn btn-danger">Minta Izin Keluar (PIN Pengawas)</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Alarm Overlay -->
+  <div id="alarmOverlay" class="alarm-overlay hidden" role="alertdialog" aria-modal="true">
+    <div class="alarm-card">
+      <h2>PERINGATAN KECURANGAN</h2>
+      <p id="alarmReason">Terdeteksi perpindahan tab atau keluar dari layar penuh.</p>
+      <p class="muted small">Alarm aktif. Hubungi pengawas untuk memasukkan PIN pembuka kunci.</p>
+      <div class="field">
+        <label for="alarmPinInput">PIN Pengawas</label>
+        <input id="alarmPinInput" type="password" inputmode="numeric" placeholder="Masukkan PIN" />
+      </div>
+      <button id="unlockAlarmBtn" type="button" class="btn btn-primary">Buka Kunci &amp; Lanjutkan</button>
+      <div id="alarmMsg" class="feedback"></div>
+    </div>
+  </div>
+
+  <!-- Exit PIN Modal -->
+  <div id="exitModal" class="alarm-overlay hidden" role="dialog" aria-modal="true">
+    <div class="alarm-card">
+      <h2>Izin Keluar Ujian</h2>
+      <p class="muted small">Masukkan PIN pengawas untuk mengakhiri sesi ujian.</p>
+      <div class="field">
+        <label for="exitPinInput">PIN Pengawas</label>
+        <input id="exitPinInput" type="password" inputmode="numeric" placeholder="Masukkan PIN" />
+      </div>
+      <div class="row">
+        <button id="confirmExitBtn" type="button" class="btn btn-danger">Akhiri Sesi</button>
+        <button id="cancelExitBtn" type="button" class="btn btn-ghost">Batal</button>
+      </div>
+      <div id="exitMsg" class="feedback"></div>
+    </div>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

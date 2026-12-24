@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Generator QR Ujian — Khusus Pengawas</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="exam-body">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo-wrap">
+        <img src="assets/Logo_SMK_Bina_Mandiri.jpg" alt="Logo Sekolah" class="brand-logo-img" />
+      </div>
+      <div>
+        <div class="brand-title">Proctor QR Generator</div>
+        <div class="brand-sub">Simpan file ini terpisah dari perangkat siswa</div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="card">
+      <h1>Buat Payload QR Ujian</h1>
+      <p class="muted">
+        Payload yang dihasilkan memuat masa berlaku (TTL) dan HMAC-SHA256 agar tautan Google Form mentah tidak bisa dipakai siswa.
+      </p>
+
+      <div class="field">
+        <label for="examTitleInput">Nama / Kode Ujian</label>
+        <input id="examTitleInput" type="text" value="PAS Ganjil PPLG" />
+      </div>
+
+      <div class="field">
+        <label for="formUrlInput">URL Google Form</label>
+        <input id="formUrlInput" type="url" placeholder="https://docs.google.com/forms/d/e/.../viewform" />
+      </div>
+
+      <div class="grid-2">
+        <div class="field">
+          <label for="ttlInput">Masa Berlaku (menit)</label>
+          <input id="ttlInput" type="number" min="5" max="360" value="90" />
+        </div>
+        <div class="field">
+          <label for="secretInput">Kunci Rahasia Sesi (HMAC)</label>
+          <input id="secretInput" type="text" value="GANTI-KUNCI-SEKOLAH-2026" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="proctorPinInput">PIN Izin Keluar / Alarm (dibagikan saat ujian)</label>
+        <input id="proctorPinInput" type="text" value="2026" />
+      </div>
+
+      <button id="generateBtn" type="button" class="btn btn-primary">Generate Payload Terenkripsi</button>
+
+      <div id="outputBox" class="output-box hidden">
+        <label for="payloadOutput">Salin Payload ke Generator QR / Scanner</label>
+        <textarea id="payloadOutput" rows="5" readonly></textarea>
+        <div class="row">
+          <button id="copyBtn" type="button" class="btn btn-secondary">Salin Payload</button>
+        </div>
+        <div id="copyMsg" class="feedback"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="proctor.js" defer></script>
+</body>
+</html>
